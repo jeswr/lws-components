@@ -1,0 +1,26 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/common"
+    },
+    {
+      "path": "packages/resource-server"
+    },
+    {
+      "path": "packages/authorization-server"
+    },
+    {
+      "path": "packages/identity-bridge"
+    },
+    {
+      "path": "packages/access-grants"
+    },
+    {
+      "path": "packages/policy-cedar"
+    },
+    {
+      "path": "packages/policy-opa"
+    }
+  ]
+}

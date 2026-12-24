@@ -1,0 +1,22 @@
+{
+  "name": "@lws-components/policy-cedar",
+  "version": "0.1.0",
+  "description": "Translates LWS access grants to Cedar policies, for Amazon Verified Permissions or embedded Cedar",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@lws-components/access-grants": "0.1.0"
+  },
+  "devDependencies": {
+    "@cedar-policy/cedar-wasm": "^4.16.0"
+  }
+}

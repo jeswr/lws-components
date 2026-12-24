@@ -1,0 +1,16 @@
+# Keycloak with the LWS realm, for development. See README.md before you use the realm in production.
+services:
+  keycloak:
+    image: keycloak/keycloak:26.8
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: ${KEYCLOAK_URL:-http://localhost:8080}
+      LWS_AUTHORIZATION_SERVER: ${LWS_AUTHORIZATION_SERVER:-https://as.example}
+      LWS_CLIENT_ID: ${LWS_CLIENT_ID:-https://app.example/id}
+      LWS_CLIENT_REDIRECT_URI: ${LWS_CLIENT_REDIRECT_URI:-https://app.example/callback}
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
+    volumes:
+      - ./realm.json:/opt/keycloak/data/import/realm.json:ro

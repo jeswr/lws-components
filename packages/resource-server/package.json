@@ -1,0 +1,20 @@
+{
+  "name": "@lws-components/resource-server",
+  "version": "0.1.0",
+  "description": "Access token verification, challenges and resource metadata for LWS storage servers",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@lws-components/common": "0.1.0",
+    "jose": "^6.3.1"
+  }
+}

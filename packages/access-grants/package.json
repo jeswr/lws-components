@@ -1,0 +1,19 @@
+{
+  "name": "@lws-components/access-grants",
+  "version": "0.1.0",
+  "description": "LWS access request and grant endpoints, and a strict reader for the LWS ODRL profile",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@lws-components/common": "0.1.0"
+  }
+}

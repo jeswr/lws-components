@@ -1,0 +1,19 @@
+{
+  "name": "@lws-components/common",
+  "version": "0.1.0",
+  "description": "Signing, key discovery, safe fetching and runtime adapters shared by the LWS components",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "jose": "^6.3.1"
+  }
+}

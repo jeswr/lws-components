@@ -1,0 +1,21 @@
+{
+  "name": "@lws-components/identity-bridge",
+  "version": "0.1.0",
+  "description": "Gives users of an existing OpenID provider a URI subject and an LWS authentication credential",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@lws-components/common": "0.1.0",
+    "@lws-components/authorization-server": "0.1.0",
+    "jose": "^6.3.1"
+  }
+}
