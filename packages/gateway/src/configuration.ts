@@ -95,5 +95,6 @@ export function accessFromEnvironment(
     }),
     onIssued: (event): void => log('token-issued', event),
     onRefused: refused,
+    onError: (error): void => log('error', { reason: error instanceof Error ? error.message : 'unknown' }),
   });
 }

@@ -63,6 +63,8 @@ export interface AccessServiceOptions extends ParseOptions {
   enforcement: Enforcement;
   /** Called after a request or grant is created or removed. Failures do not fail the operation. */
   notify?: (event: 'created' | 'removed', record: AccessRecord, access: ParsedAccess) => Promise<void>;
+  /** Called with the cause of every 500 response. */
+  onError?: (error: unknown) => void;
   maxBytes?: number;
 }
 
@@ -224,7 +226,8 @@ export function createAccessService(options: AccessServiceOptions): FetchHandler
         case 'DELETE': return await remove(caller, record);
         default: return methodNotAllowed('GET, DELETE');
       }
-    } catch {
+    } catch (error: unknown) {
+      options.onError?.(error);
       return problem(500, 'Internal server error');
     }
   };

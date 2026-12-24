@@ -17,6 +17,8 @@ export interface GatewayOptions {
   notify?: AccessServiceOptions['notify'];
   onIssued?: (event: TokenIssued) => Promise<void> | void;
   onRefused?: (error: unknown) => void;
+  /** Called with the cause of every 500 response of the access endpoints. */
+  onError?: (error: unknown) => void;
   maxBytes?: number;
 }
 
@@ -58,6 +60,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     enforcement,
     notify: options.notify,
     maxBytes: options.maxBytes,
+    onError: options.onError,
     isKnownStorage: async(storage): Promise<boolean> => await directory.get(storage) !== undefined,
     isController: async(caller, uri): Promise<boolean> => {
       const storage = await directory.get(uri);

@@ -27,6 +27,9 @@ locals {
     maintenance = { service = "access", timeout = 300, environment = local.access_environment }
   }
 
+  # Module keys, unless the configuration names others
+  signing_keys = { for name, key in aws_kms_key.signing : name => lookup(var.signing_keys, name, key.arn) }
+
   identity_environment = {
     ORIGIN = local.identity_origin
     IDENTITY_PROVIDERS = jsonencode(concat([{
@@ -137,7 +140,7 @@ resource "aws_lambda_function" "this" {
   environment {
     variables = merge(each.value.environment, {
       TABLE_NAME               = aws_dynamodb_table.this.name
-      SIGNING_KEY_ID           = aws_kms_key.signing[each.value.service].arn
+      SIGNING_KEY_ID           = local.signing_keys[each.value.service]
       PREVIOUS_SIGNING_KEY_IDS = join(" ", lookup(var.previous_signing_keys, each.value.service, []))
     })
   }
@@ -164,8 +167,12 @@ data "aws_iam_policy_document" "this" {
   for_each = local.partitions
 
   statement {
-    actions   = ["kms:Sign", "kms:GetPublicKey"]
-    resources = concat([aws_kms_key.signing[each.key].arn], lookup(var.previous_signing_keys, each.key, []))
+    actions   = ["kms:Sign"]
+    resources = [local.signing_keys[each.key]]
+  }
+  statement {
+    actions   = ["kms:GetPublicKey"]
+    resources = concat([local.signing_keys[each.key]], lookup(var.previous_signing_keys, each.key, []))
   }
   statement {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query"]

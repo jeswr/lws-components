@@ -60,6 +60,12 @@ variable "access_origin" {
   default     = null
 }
 
+variable "signing_keys" {
+  description = "ARNs of RSA signing keys to use instead of the keys of this module, for `identity` and `access`"
+  type        = map(string)
+  default     = {}
+}
+
 variable "previous_signing_keys" {
   description = "ARNs of earlier KMS keys to keep publishing during key rotation, for `identity` and `access`"
   type        = map(list(string))
