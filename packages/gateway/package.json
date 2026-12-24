@@ -1,0 +1,24 @@
+{
+  "name": "@lws-components/gateway",
+  "version": "0.1.0",
+  "description": "The authorization server, access requests and grants, and a durable store, combined in one service",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@lws-components/access-grants": "0.1.0",
+    "@lws-components/authorization-server": "0.1.0",
+    "@lws-components/common": "0.1.0",
+    "@lws-components/identity-bridge": "0.1.0",
+    "@lws-components/policy-cedar": "0.1.0",
+    "@lws-components/resource-server": "0.1.0"
+  }
+}

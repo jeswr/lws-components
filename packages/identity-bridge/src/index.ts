@@ -41,7 +41,13 @@ export function derivedLinks(secret: Uint8Array): AccountLinks {
   };
 }
 
-export type BridgedProvider = Omit<MappedProviderOptions, 'mapSubject'>;
+export interface BridgedProvider extends Omit<MappedProviderOptions, 'mapSubject'> {
+  /**
+   * Claim that identifies the account, `sub` by default. Set it to `oid` for Microsoft Entra:
+   * the `sub` of Entra differs per application, so a user would be another agent in every application.
+   */
+  accountClaim?: string;
+}
 
 export interface IdentityBridgeOptions {
   /** Issuer identifier: an origin. Agent URIs are created below it. */
@@ -73,8 +79,9 @@ export function createIdentityBridge(options: IdentityBridgeOptions): FetchHandl
     ((audience: string): boolean => audience.startsWith('https://') && parseHttpUrl(audience)?.origin === audience);
   const verifiers = options.providers.map((provider): SubjectTokenVerifier => mappedProvider({
     ...provider,
-    mapSubject: async({ sub }): Promise<string | undefined> => {
-      const id = await links.identifierFor(provider.issuer, sub!);
+    mapSubject: async(claims): Promise<string | undefined> => {
+      const account = claims[provider.accountClaim ?? 'sub'];
+      const id = typeof account === 'string' && account ? await links.identifierFor(provider.issuer, account) : undefined;
       return id && `${issuer}/agents/${id}`;
     },
   }));

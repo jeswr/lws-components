@@ -1,0 +1,133 @@
+{
+  "LWS": {
+    "entityTypes": {
+      "Agent": {},
+      "Resource": {
+        "memberOfTypes": [
+          "Resource"
+        ],
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "format": {
+              "type": "String",
+              "required": false
+            },
+            "types": {
+              "type": "Set",
+              "element": {
+                "type": "String"
+              }
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "create": {
+        "appliesTo": {
+          "resourceTypes": [
+            "Resource"
+          ],
+          "principalTypes": [
+            "Agent"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "client": {
+                "type": "String",
+                "required": false
+              },
+              "now": {
+                "type": "Long"
+              },
+              "purpose": {
+                "type": "String",
+                "required": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "appliesTo": {
+          "resourceTypes": [
+            "Resource"
+          ],
+          "principalTypes": [
+            "Agent"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "client": {
+                "type": "String",
+                "required": false
+              },
+              "now": {
+                "type": "Long"
+              },
+              "purpose": {
+                "type": "String",
+                "required": false
+              }
+            }
+          }
+        }
+      },
+      "modify": {
+        "appliesTo": {
+          "resourceTypes": [
+            "Resource"
+          ],
+          "principalTypes": [
+            "Agent"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "client": {
+                "type": "String",
+                "required": false
+              },
+              "now": {
+                "type": "Long"
+              },
+              "purpose": {
+                "type": "String",
+                "required": false
+              }
+            }
+          }
+        }
+      },
+      "read": {
+        "appliesTo": {
+          "resourceTypes": [
+            "Resource"
+          ],
+          "principalTypes": [
+            "Agent"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "client": {
+                "type": "String",
+                "required": false
+              },
+              "now": {
+                "type": "Long"
+              },
+              "purpose": {
+                "type": "String",
+                "required": false
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

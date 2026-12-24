@@ -3,8 +3,14 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22.12" },
-  "workspaces": ["packages/*", "deploy/aws"],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*",
+    "deploy/aws",
+    "deploy/azure"
+  ],
   "scripts": {
     "build": "tsc -b",
     "test": "npm run build && vitest run",

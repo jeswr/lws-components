@@ -27,7 +27,8 @@ export interface AccessRecord {
 export interface AccessStore {
   put: (record: AccessRecord) => Promise<void>;
   get: (id: string) => Promise<AccessRecord | undefined>;
-  list: (kind: AccessRecord['kind']) => Promise<AccessRecord[]>;
+  /** Must include every write that completed before, because revocation depends on it. */
+  list: (kind: AccessRecord['kind'], storage?: string) => Promise<AccessRecord[]>;
   delete: (id: string) => Promise<void>;
 }
 
@@ -56,6 +57,8 @@ export interface AccessServiceOptions extends ParseOptions {
    * Consider the client too: LWS advises to limit this to specific clients.
    */
   isController: (caller: Caller, storage: string) => Promise<boolean>;
+  /** Whether this service handles requests and grants for a storage. */
+  isKnownStorage?: (storage: string) => Promise<boolean>;
   store: AccessStore;
   enforcement: Enforcement;
   /** Called after a request or grant is created or removed. Failures do not fail the operation. */
@@ -117,6 +120,9 @@ export function createAccessService(options: AccessServiceOptions): FetchHandler
     }
     if (access.type !== kind) {
       return problem(422, 'Invalid access document', `$.type: this endpoint only accepts ${kind}`);
+    }
+    if (options.isKnownStorage && !await options.isKnownStorage(access.storage)) {
+      return problem(422, 'Invalid access document', '$.storage: this service does not manage that storage');
     }
     if (kind === 'AccessGrant') {
       if (!await isController(caller, access.storage)) {
@@ -257,8 +263,8 @@ export function createMemoryStore(): AccessStore {
   return {
     put: async(record): Promise<void> => void records.set(record.id, structuredClone(record)),
     get: async(id): Promise<AccessRecord | undefined> => structuredClone(records.get(id)),
-    list: async(kind): Promise<AccessRecord[]> =>
-      [ ...records.values() ].filter((record): boolean => record.kind === kind).map((record): AccessRecord => structuredClone(record)),
+    list: async(kind, storage): Promise<AccessRecord[]> => [ ...records.values() ]
+      .filter((record): boolean => record.kind === kind && (storage === undefined || record.storage === storage)).map((record): AccessRecord => structuredClone(record)),
     delete: async(id): Promise<void> => void records.delete(id),
   };
 }

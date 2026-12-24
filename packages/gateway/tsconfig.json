@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    { "path": "../common" },
+    { "path": "../access-grants" },
+    { "path": "../authorization-server" },
+    { "path": "../identity-bridge" },
+    { "path": "../policy-cedar" },
+    { "path": "../resource-server" }
+  ]
+}

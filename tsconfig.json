@@ -21,6 +21,15 @@
     },
     {
       "path": "packages/policy-opa"
+    },
+    {
+      "path": "packages/gateway"
+    },
+    {
+      "path": "deploy/aws"
+    },
+    {
+      "path": "deploy/azure"
     }
   ]
 }

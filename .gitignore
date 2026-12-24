@@ -3,3 +3,9 @@ dist
 *.tsbuildinfo
 .env
 .terraform
+bundle/
+.terraform/
+*.tfstate*
+*.tfvars
+*.zip
+.terraform.lock.hcl
