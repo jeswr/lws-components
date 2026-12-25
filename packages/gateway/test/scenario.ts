@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type { FetchHandler, FetchJson } from '@lws-components/common';
 import { expect } from 'vitest';
-import { LwsResourceServer } from '../../resource-server/src/index.js';
-import { StoreEnforcement } from '../../access-grants/src/index.js';
+import type { StorageServer } from '../../storage/src/index.js';
+import { createMemoryObjectStore, storageFromEnvironment } from '../../storage/src/index.js';
 import type { Table } from '../src/index.js';
-import { createAccessStore, createStorageDirectory } from '../src/index.js';
+import { createMemoryTable, createStorageDirectory } from '../src/index.js';
 
 const EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const ID_TOKEN = 'urn:ietf:params:oauth:token-type:id_token';
@@ -17,6 +18,8 @@ export interface Deployment {
   /** ID tokens of the existing provider. */
   idToken: (user: 'owner' | 'guest', app: 'manager' | 'reader') => Promise<string>;
   clients: { manager: string; reader: string };
+  /** The storage server of the deployment. By default, one that keeps its content in memory. */
+  storage?: { origin: string; server: StorageServer };
 }
 
 /**
@@ -25,9 +28,16 @@ export interface Deployment {
  */
 export async function runScenario(deployment: Deployment): Promise<void> {
   const { identityOrigin, accessOrigin, send, table, idToken, clients } = deployment;
-  const storage = `https://storage-${Date.now()}.example/data`;
-  const note = `${storage}/notes/1`;
-  const fetchJson: FetchJson = async(url) => (await send(new Request(url))).json();
+    const fetchJson: FetchJson = async(url) => (await send(new Request(url))).json();
+
+  const { origin, server } = deployment.storage ?? {
+    origin: 'https://storage.example',
+    server: storageFromEnvironment({
+      env: { AUTHORIZATION_SERVER: accessOrigin },
+      accessTable: table, table: createMemoryTable(), objects: createMemoryObjectStore(), fetchJson,
+    }),
+  };
+  const storage = `${origin}/${randomUUID()}`;
 
   const post = async(url: string, form: Record<string, string>): Promise<any> => {
     const response = await send(new Request(url, { method: 'POST', body: new URLSearchParams({ grant_type: EXCHANGE, ...form }) }));
@@ -51,17 +61,23 @@ export async function runScenario(deployment: Deployment): Promise<void> {
   const directory = createStorageDirectory(table);
   await directory.put({ uri: storage, controllers: [ owner ], clients: [ clients.manager ]});
 
-  // The storage server
-  const resourceServer = new LwsResourceServer({ realms: [ storage ], authorizationServer: accessOrigin, fetchJson });
-  const enforcement = new StoreEnforcement(createAccessStore(table, directory));
-  const read = async(token: string): Promise<boolean> => {
-    const caller = await resourceServer.authenticate(new Request(note, { headers: { authorization: `Bearer ${token}` }}));
-    return enforcement.isAllowed(storage, {
-      ...caller!, action: 'read', resource: note, containers: [ `${storage}/notes/`, `${storage}/` ], types: [], now: Date.now(),
-    });
+  const atStorage = async(token: string, method: string, url: string, body?: string, headers = {}): Promise<Response> =>
+    server.handler(new Request(url, { method, body, headers: { ...headers, authorization: `Bearer ${token}` }}));
+  const ownerStorageToken = await accessToken('owner', 'manager', storage);
+  const folder = await atStorage(ownerStorageToken, 'POST', `${storage}/root/`, undefined, {
+    slug: 'notes', link: '<https://www.w3.org/ns/lws#Container>; rel="type"',
+  });
+  expect(folder.status, await folder.clone().text()).toBe(201);
+  const created = await atStorage(ownerStorageToken, 'POST', folder.headers.get('location')!, 'Hello', { 'content-type': 'text/plain' });
+  expect(created.status, await created.clone().text()).toBe(201);
+  const note = created.headers.get('location')!;
+
+  const read = async(token: string): Promise<string | number> => {
+    const response = await atStorage(token, 'GET', note);
+    return response.ok ? response.text() : response.status;
   };
   const guestStorageToken = await accessToken('guest', 'reader', note);
-  await expect(read(guestStorageToken)).resolves.toBe(false);
+  await expect(read(guestStorageToken)).resolves.toBe(403);
 
   const call = async(user: 'owner' | 'guest', app: 'manager' | 'reader', method: string, url: string, body?: object) =>
     send(new Request(url, {
@@ -80,7 +96,7 @@ export async function runScenario(deployment: Deployment): Promise<void> {
         ...type === 'Grant' ? { assigner: owner } : {},
         assignee: guest,
         action: [ 'read' ],
-        target: [ note ],
+        target: { type: 'AssetCollection', source: folder.headers.get('location') },
         constraint: [{ leftOperand: 'client', operator: 'eq', rightOperand: clients.reader }],
       }],
     }],
@@ -103,10 +119,12 @@ export async function runScenario(deployment: Deployment): Promise<void> {
   expect(granted.status, await granted.clone().text()).toBe(201);
   const grant = granted.headers.get('location')!;
 
-  await expect(read(guestStorageToken)).resolves.toBe(true);
-  await expect(read(await accessToken('guest', 'manager', note))).resolves.toBe(false);
+  await expect(read(guestStorageToken)).resolves.toBe('Hello');
+  await expect(read(await accessToken('guest', 'manager', note))).resolves.toBe(403);
+
+  expect((await atStorage(guestStorageToken, 'DELETE', note)).status).toBe(403);
 
   expect((await call('guest', 'reader', 'DELETE', grant)).status).toBe(403);
   expect((await call('owner', 'manager', 'DELETE', grant)).status).toBe(204);
-  await expect(read(guestStorageToken)).resolves.toBe(false);
+  await expect(read(guestStorageToken)).resolves.toBe(403);
 }

@@ -6,6 +6,11 @@ export interface Table {
   put: (partition: string, key: string, value: unknown) => Promise<void>;
   /** Writes the value only if there is none. Returns whether it was written. Must be atomic. */
   create: (partition: string, key: string, value: unknown) => Promise<boolean>;
+  /**
+   * Replaces a value, or removes it if `next` is undefined, only if it still equals `previous`.
+   * Returns whether it did. Must be atomic. `previous` must come from `get` or `list`, or have been written before.
+   */
+  swap: (partition: string, key: string, previous: unknown, next: unknown) => Promise<boolean>;
   get: (partition: string, key: string) => Promise<unknown>;
   list: (partition: string) => Promise<{ key: string; value: unknown }[]>;
   /** Must succeed if there is no value. */
@@ -27,6 +32,17 @@ export function createMemoryTable(): Table {
         return false;
       }
       of(partition).set(key, JSON.stringify(value));
+      return true;
+    },
+    swap: async(partition, key, previous, next): Promise<boolean> => {
+      if (of(partition).get(key) !== JSON.stringify(previous)) {
+        return false;
+      }
+      if (next === undefined) {
+        of(partition).delete(key);
+      } else {
+        of(partition).set(key, JSON.stringify(next));
+      }
       return true;
     },
     get: async(partition, key): Promise<unknown> => {

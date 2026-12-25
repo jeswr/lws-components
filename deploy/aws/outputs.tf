@@ -32,3 +32,16 @@ output "table_name" {
 output "policy_store_id" {
   value = one(aws_verifiedpermissions_policy_store.this[*].id)
 }
+
+output "storage_origin" {
+  description = "The URIs of storages must start with this"
+  value       = local.storage_origin
+}
+
+output "bucket_name" {
+  value = one(aws_s3_bucket.content[*].id)
+}
+
+output "content_table_name" {
+  value = one(aws_dynamodb_table.content[*].name)
+}

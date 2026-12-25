@@ -28,6 +28,8 @@ export interface ResourceServerOptions {
   authorizationServer: string;
   /** Used for the metadata and keys of the authorization server. */
   fetchJson?: FetchJson;
+  /** Key cache to use instead of a new one. Share it between servers that trust the same authorization server. */
+  keys?: IssuerKeys;
   algorithms?: readonly string[];
   clockToleranceSeconds?: number;
 }
@@ -47,7 +49,7 @@ export class LwsResourceServer {
       throw new Error('At least one realm is required, and every realm must be an absolute URL.');
     }
     this.options = options;
-    this.keys = new IssuerKeys({
+    this.keys = options.keys ?? new IssuerKeys({
       fetchJson: options.fetchJson ?? createSafeFetchJson(),
       metadataPath: '/.well-known/lws-configuration',
     });

@@ -5,28 +5,32 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AzureNamedKeyCredential, TableClient } from '@azure/data-tables';
+import { ContainerClient, StorageSharedKeyCredential } from '@azure/storage-blob';
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testTable } from '../../../packages/gateway/test/tableContract.js';
+import { testObjectStore } from '../../../packages/storage/test/objectStoreContract.js';
+import { testStorage } from '../../../packages/storage/test/serverContract.js';
 import { createAzureTable } from '../src/azureTable.js';
+import { createBlobObjectStore } from '../src/blobObjectStore.js';
 import { createKeyVaultSigner } from '../src/keyVaultSigner.js';
 
 /** Runs against Azurite, Microsoft's emulator of Azure Storage: run with `npm run test:live`. */
-describe.runIf(process.env.LIVE)('Azure Table Storage', () => {
+describe.runIf(process.env.LIVE)('Azure Storage', () => {
   // The public credentials that every Azurite instance has
-  const credential = new AzureNamedKeyCredential(
-    'devstoreaccount1',
-    'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==',
-  );
-  const client = new TableClient('http://127.0.0.1:18083/devstoreaccount1', 'access', credential, { allowInsecureConnection: true });
+  const name = 'devstoreaccount1';
+  const key = 'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==';
+  const client = new TableClient('http://127.0.0.1:18083/devstoreaccount1', 'access', new AzureNamedKeyCredential(name, key), { allowInsecureConnection: true });
+  const container = new ContainerClient('http://127.0.0.1:18085/devstoreaccount1/content', new StorageSharedKeyCredential(name, key));
   let azurite: ChildProcess;
 
   beforeAll(async() => {
     azurite = spawn('npx', [
-      '--yes', '--package', 'azurite@3.38.0', 'azurite-table', '--tablePort', '18083', '--silent',
+      '--yes', '--package', 'azurite@3.38.0', 'azurite', '--silent', '--skipApiVersionCheck', '--disableTelemetry',
+      '--tablePort', '18083', '--blobPort', '18085', '--queuePort', '18086',
       '--location', mkdtempSync(join(tmpdir(), 'lws-azurite-')),
     ], { detached: true, stdio: 'ignore' });
-    for (let i = 0; !await client.createTable().then(() => true, () => false); i++) {
+    for (let i = 0; !await client.createTable().then(async() => container.create()).then(() => true, () => false); i++) {
       if (i > 40) {
         throw new Error('The emulator did not start.');
       }
@@ -35,7 +39,9 @@ describe.runIf(process.env.LIVE)('Azure Table Storage', () => {
   });
   afterAll(() => void process.kill(-azurite.pid!));
 
-  testTable(() => createAzureTable(client));
+  describe('tables', () => testTable(() => createAzureTable(client)));
+  describe('blobs', () => testObjectStore(() => createBlobObjectStore(container)));
+  describe('storage on blobs and tables', () => testStorage(() => ({ table: createAzureTable(client), objects: createBlobObjectStore(container) })));
 
   it('refuses values that do not fit instead of cutting them', async() => {
     await expect(createAzureTable(client).put('p', 'k', 'x'.repeat(40_000))).rejects.toThrow('too large');

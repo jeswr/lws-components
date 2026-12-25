@@ -11,6 +11,8 @@ data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
 
 locals {
+  log_groups = "arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.name}-*"
+
   identity_origin = coalesce(var.identity_origin, aws_apigatewayv2_api.this["identity"].api_endpoint)
   access_origin   = coalesce(var.access_origin, aws_apigatewayv2_api.this["access"].api_endpoint)
 
@@ -20,30 +22,44 @@ locals {
     access   = ["record", "policy|*", "AccessGrant|*", "AccessRequest|*"]
   }
 
-  # The maintenance function runs the same code as the access function, on a schedule
-  functions = {
-    identity    = { service = "identity", timeout = 10, environment = local.identity_environment }
-    access      = { service = "access", timeout = 10, environment = local.access_environment }
-    maintenance = { service = "access", timeout = 300, environment = local.access_environment }
-  }
+  # The maintenance functions run the same code as the services, on a schedule
+  functions = merge({
+    identity    = { service = "identity", handler = "identity", timeout = 10, environment = local.identity_environment }
+    access      = { service = "access", handler = "access", timeout = 10, environment = local.access_environment }
+    maintenance = { service = "access", handler = "maintenance", timeout = 300, environment = local.access_environment }
+    }, var.create_storage_server ? {
+    storage             = { service = "storage", handler = "storage", timeout = 29, environment = local.storage_environment }
+    storage-maintenance = { service = "storage", handler = "storageMaintenance", timeout = 300, environment = local.storage_environment }
+  } : {})
+
+  # Every service has its own origin, because LWS and OpenID Connect fix the paths of their metadata
+  services = toset(concat(["identity", "access"], var.create_storage_server ? ["storage"] : []))
+
+  maintenance = toset(concat(["maintenance"], var.create_storage_server ? ["storage-maintenance"] : []))
 
   # Module keys, unless the configuration names others
   signing_keys = { for name, key in aws_kms_key.signing : name => lookup(var.signing_keys, name, key.arn) }
 
-  identity_environment = {
+  policy_store_id = var.use_verified_permissions ? aws_verifiedpermissions_policy_store.this[0].id : ""
+
+  signing_environment = { for name, key in local.signing_keys : name => {
+    SIGNING_KEY_ID           = key
+    PREVIOUS_SIGNING_KEY_IDS = join(" ", lookup(var.previous_signing_keys, name, []))
+  } }
+  identity_environment = merge(local.signing_environment["identity"], {
     ORIGIN = local.identity_origin
     IDENTITY_PROVIDERS = jsonencode(concat([{
       issuer         = "https://${aws_cognito_user_pool.this.endpoint}"
       clients        = { for name, app in var.applications : aws_cognito_user_pool_client.this[name].id => app.client_uri }
       requiredClaims = { token_use = "id" }
     }], var.additional_identity_providers))
-  }
-  access_environment = {
+  })
+  access_environment = merge(local.signing_environment["access"], {
     ORIGIN            = local.access_origin
     TRUSTED_ISSUERS   = local.identity_origin
     ACCEPT_ANY_ISSUER = tostring(var.accept_any_identity_provider)
-    POLICY_STORE_ID   = var.use_verified_permissions ? aws_verifiedpermissions_policy_store.this[0].id : ""
-  }
+    POLICY_STORE_ID   = local.policy_store_id
+  })
 }
 
 # Keys: tokens are signed in KMS, so the private keys can not be copied
@@ -131,7 +147,7 @@ resource "aws_lambda_function" "this" {
   role             = aws_iam_role.this[each.value.service].arn
   runtime          = "nodejs22.x"
   architectures    = ["arm64"]
-  handler          = "handler.${each.key}"
+  handler          = "handler.${each.value.handler}"
   filename         = data.archive_file.bundle.output_path
   source_code_hash = data.archive_file.bundle.output_base64sha256
   memory_size      = 512
@@ -139,12 +155,10 @@ resource "aws_lambda_function" "this" {
 
   environment {
     variables = merge(each.value.environment, {
-      TABLE_NAME               = aws_dynamodb_table.this.name
-      SIGNING_KEY_ID           = local.signing_keys[each.value.service]
-      PREVIOUS_SIGNING_KEY_IDS = join(" ", lookup(var.previous_signing_keys, each.value.service, []))
+      TABLE_NAME = aws_dynamodb_table.this.name
     })
   }
-  depends_on = [aws_cloudwatch_log_group.this, aws_iam_role_policy.this]
+  depends_on = [aws_cloudwatch_log_group.this, aws_iam_role_policy.this, aws_iam_role_policy.storage]
 }
 
 data "aws_iam_policy_document" "assume" {
@@ -158,7 +172,7 @@ data "aws_iam_policy_document" "assume" {
 }
 
 resource "aws_iam_role" "this" {
-  for_each           = local.partitions
+  for_each           = local.services
   name               = "${var.name}-${each.key}"
   assume_role_policy = data.aws_iam_policy_document.assume.json
 }
@@ -203,10 +217,8 @@ data "aws_iam_policy_document" "this" {
     }
   }
   statement {
-    actions = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = [
-      "arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.name}-*",
-    ]
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = [local.log_groups]
   }
 }
 
@@ -216,16 +228,16 @@ resource "aws_iam_role_policy" "this" {
   policy   = data.aws_iam_policy_document.this[each.key].json
 }
 
-# Every service has its own origin, because LWS and OpenID Connect fix the paths of their metadata
+# Addresses
 
 resource "aws_apigatewayv2_api" "this" {
-  for_each      = local.partitions
+  for_each      = local.services
   name          = "${var.name}-${each.key}"
   protocol_type = "HTTP"
 }
 
 resource "aws_apigatewayv2_integration" "this" {
-  for_each               = local.partitions
+  for_each               = local.services
   api_id                 = aws_apigatewayv2_api.this[each.key].id
   integration_type       = "AWS_PROXY"
   integration_uri        = aws_lambda_function.this[each.key].invoke_arn
@@ -233,14 +245,14 @@ resource "aws_apigatewayv2_integration" "this" {
 }
 
 resource "aws_apigatewayv2_route" "this" {
-  for_each  = local.partitions
+  for_each  = local.services
   api_id    = aws_apigatewayv2_api.this[each.key].id
   route_key = "$default"
   target    = "integrations/${aws_apigatewayv2_integration.this[each.key].id}"
 }
 
 resource "aws_apigatewayv2_stage" "this" {
-  for_each    = local.partitions
+  for_each    = local.services
   api_id      = aws_apigatewayv2_api.this[each.key].id
   name        = "$default"
   auto_deploy = true
@@ -251,7 +263,7 @@ resource "aws_apigatewayv2_stage" "this" {
 }
 
 resource "aws_lambda_permission" "api" {
-  for_each      = local.partitions
+  for_each      = local.services
   statement_id  = "api"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.this[each.key].function_name
@@ -261,19 +273,21 @@ resource "aws_lambda_permission" "api" {
 
 resource "aws_cloudwatch_event_rule" "maintenance" {
   name                = "${var.name}-maintenance"
-  description         = "Finishes interrupted grants and revocations"
+  description         = "Finishes interrupted grants, revocations, uploads and deletions"
   schedule_expression = "rate(5 minutes)"
 }
 
 resource "aws_cloudwatch_event_target" "maintenance" {
-  rule = aws_cloudwatch_event_rule.maintenance.name
-  arn  = aws_lambda_function.this["maintenance"].arn
+  for_each = local.maintenance
+  rule     = aws_cloudwatch_event_rule.maintenance.name
+  arn      = aws_lambda_function.this[each.key].arn
 }
 
 resource "aws_lambda_permission" "maintenance" {
+  for_each      = local.maintenance
   statement_id  = "schedule"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.this["maintenance"].function_name
+  function_name = aws_lambda_function.this[each.key].function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.maintenance.arn
 }

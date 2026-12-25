@@ -1,4 +1,7 @@
 import type { IncomingMessage, RequestListener } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream } from 'node:stream/web';
 import type { FetchHandler } from './http.js';
 
 /**
@@ -14,12 +17,19 @@ export function toNodeListener(handler: FetchHandler, publicOrigin: string): Req
       for (const [ name, value ] of result.headers) {
         response.appendHeader(name, value);
       }
-      response.end(Buffer.from(await result.arrayBuffer()));
-    })().catch((): void => {
-      if (!response.headersSent) {
-        response.statusCode = 500;
+      if (result.body && message.method !== 'HEAD') {
+        await pipeline(Readable.fromWeb(result.body as ReadableStream), response);
+      } else {
+        response.end();
       }
-      response.end();
+    })().catch((): void => {
+      if (response.headersSent) {
+        // Closing the connection is the only way left to say that the content is not complete
+        response.destroy();
+      } else {
+        response.statusCode = 500;
+        response.end();
+      }
     });
   };
 }

@@ -8,12 +8,14 @@
     "bundle": "esbuild src/server.ts --bundle --platform=node --target=node22 --format=esm --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=bundle/server.mjs"
   },
   "dependencies": {
+    "@azure/data-tables": "^13.3.2",
+    "@azure/identity": "^4.14.1",
+    "@azure/keyvault-keys": "^4.11.0",
+    "@azure/storage-blob": "^12.34.0",
     "@lws-components/access-grants": "0.1.0",
     "@lws-components/common": "0.1.0",
     "@lws-components/gateway": "0.1.0",
-    "@azure/data-tables": "^13.3.2",
-    "@azure/identity": "^4.14.1",
-    "@azure/keyvault-keys": "^4.11.0"
+    "@lws-components/storage": "0.1.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

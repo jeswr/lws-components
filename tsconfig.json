@@ -26,6 +26,9 @@
       "path": "packages/gateway"
     },
     {
+      "path": "packages/storage"
+    },
+    {
       "path": "deploy/aws"
     },
     {

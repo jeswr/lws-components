@@ -1,22 +1,26 @@
-import { createHash } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { KMSClient } from '@aws-sdk/client-kms';
-import {
-  CreatePolicyCommand, DeletePolicyCommand, IsAuthorizedCommand, VerifiedPermissionsClient,
-} from '@aws-sdk/client-verifiedpermissions';
-import type { AccessStore, Enforcement } from '@lws-components/access-grants';
+import type { Enforcement } from '@lws-components/access-grants';
 import { StoreEnforcement } from '@lws-components/access-grants';
 import type { LambdaHttpEvent, LambdaHttpResult } from '@lws-components/common';
 import { toLambdaHandler } from '@lws-components/common';
-import type { Gateway, ServiceParts, Table } from '@lws-components/gateway';
+import type { Gateway, ServiceParts } from '@lws-components/gateway';
 import {
-  accessFromEnvironment, createPolicyIndex, identityFromEnvironment, log, required,
+  accessFromEnvironment, identityFromEnvironment, log, required,
 } from '@lws-components/gateway';
-import { VerifiedPermissionsEnforcement } from '@lws-components/policy-cedar';
+import type { StorageServer } from '@lws-components/storage';
 import { createDynamoTable } from './dynamoTable.js';
+import { createVerifiedPermissions } from './enforcement.js';
 import { createKmsSigner } from './kmsSigner.js';
+import { createStorage } from './storage.js';
 
 const { env } = process;
+
+/**
+ * Lambda limits requests and responses to 6 MB, and binary content is sent as Base64, which is a third larger.
+ * Larger resources are read directly from S3, with a signed URL.
+ */
+const MAX_LAMBDA_BYTES = 4 * 1024 * 1024;
 
 /** Runs a setup once per Lambda instance, and again on the next request if it failed. */
 function once<T>(setup: () => Promise<T>): () => Promise<T> {
@@ -42,31 +46,16 @@ const parts = async(): Promise<ServiceParts> => ({
   ),
 });
 
-/** Verified Permissions if a policy store is configured, and otherwise the grants in the table. */
-export function createEnforcement(table: Table, store: AccessStore, policyStoreId?: string): Enforcement {
-  if (!policyStoreId) {
-    return new StoreEnforcement(store);
-  }
-  const client = new VerifiedPermissionsClient();
-  return new VerifiedPermissionsEnforcement({
-    policyStoreId,
-    index: createPolicyIndex(table),
-    clientToken: (id, position): string => createHash('sha256').update(`${id} ${position}`).digest('hex'),
-    api: {
-      createPolicy: async(input) => client.send(new CreatePolicyCommand(input)),
-      deletePolicy: async(input) => client.send(new DeletePolicyCommand(input)),
-      isAuthorized: async(input) => client.send(new IsAuthorizedCommand(input)),
-    },
-  });
-}
-
 const identityHandler = once(async() => toLambdaHandler(identityFromEnvironment(await parts()), required(env, 'ORIGIN')));
 
 const gateway = once(async(): Promise<Gateway> => {
   const services = await parts();
   return accessFromEnvironment({
     ...services,
-    enforcement: (store): Enforcement => createEnforcement(services.table, store, env.POLICY_STORE_ID),
+    // Verified Permissions if a policy store is configured, and otherwise the grants in the table
+    enforcement: (store): Enforcement => env.POLICY_STORE_ID ?
+      createVerifiedPermissions(services.table, env.POLICY_STORE_ID) :
+      new StoreEnforcement(store),
   });
 });
 
@@ -79,3 +68,13 @@ export const access = async(event: LambdaHttpEvent): Promise<LambdaHttpResult> =
 
 /** Scheduled Lambda handler that finishes interrupted grants and revocations. */
 export const maintenance = async(): Promise<void> => log('reconciled', await (await gateway()).reconcile());
+
+const storageServer = once(async(): Promise<StorageServer> =>
+  createStorage(env, { maxBytes: MAX_LAMBDA_BYTES, redirectAbove: MAX_LAMBDA_BYTES }));
+
+/** Lambda handler of the storage server. */
+export const storage = async(event: LambdaHttpEvent): Promise<LambdaHttpResult> =>
+  toLambdaHandler((await storageServer()).handler, required(env, 'ORIGIN'))(event);
+
+/** Scheduled Lambda handler that removes what interrupted uploads and deletions left behind. */
+export const storageMaintenance = async(): Promise<void> => log('swept', await (await storageServer()).sweep());

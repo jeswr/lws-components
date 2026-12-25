@@ -19,8 +19,14 @@ export class StoreEnforcement implements Enforcement {
 
   /** Whether a grant allows the operation. `storage` is the storage that holds the resource. */
   public async isAllowed(storage: string, query: AccessQuery): Promise<boolean> {
-    return (await this.store.list('AccessGrant', storage)).some((record): boolean =>
-      record.state === 'active' &&
-      parseAccess(record.document, this.options).permissions.some((permission): boolean => permits(permission, query)));
+    return (await this.areAllowed(storage, [ query ]))[0]!;
+  }
+
+  /** Decides about several operations at once, reading the grants only once. */
+  public async areAllowed(storage: string, queries: readonly AccessQuery[]): Promise<boolean[]> {
+    const permissions = (await this.store.list('AccessGrant', storage))
+      .filter(({ state }): boolean => state === 'active')
+      .flatMap(({ document }) => parseAccess(document, this.options).permissions);
+    return queries.map((query): boolean => permissions.some((permission): boolean => permits(permission, query)));
   }
 }

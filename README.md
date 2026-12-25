@@ -1,12 +1,12 @@
 # LWS components
 
-Building blocks for adding [Linked Web Storage](https://github.com/w3c/lws-protocol) (LWS) to infrastructure you already run. Keep your identity provider and your cloud, and put two small services next to them.
+Building blocks for adding [Linked Web Storage](https://github.com/w3c/lws-protocol) (LWS) to infrastructure you already run. Keep your identity provider and your cloud, and put three small services next to them, or two if you already have a storage server.
 
 > [!WARNING]
 > Version 0.1, written against W3C drafts that still change. Nothing here has run in a real AWS or Azure account yet, and it has had no independent security review. See [what has been tested](#what-has-been-tested).
 
 ```
- existing provider       identity bridge        access service            your storage
+ existing provider       identity bridge        access service            storage server
  (Cognito, Entra,   ID   gives the user   LWS   token exchange,   access  checks tokens
   Auth0, …)       ─────▶ an agent URI   ─────▶  requests, grants ───────▶ and grants
                   token               credential                   token
@@ -23,7 +23,7 @@ Keycloak can issue LWS credentials itself, so it does not need the bridge.
 | Deploy on AWS | [deploy/aws](deploy/aws) |
 | Deploy on Azure | [deploy/azure](deploy/azure) |
 | Use Keycloak | [deploy/keycloak](deploy/keycloak) |
-| Protect a storage server you already have | [Storage guide](docs/storage.md) |
+| Store resources in S3 or Azure Blob Storage, or protect a storage server you already have | [Storage guide](docs/storage.md) |
 
 ## Packages
 
@@ -31,6 +31,7 @@ Every service is a function from a Fetch API `Request` to a `Response`. Adapters
 
 | Package | What it does |
 | --- | --- |
+| [`storage`](packages/storage) | A server for the LWS core protocol that keeps content in S3 or Azure Blob Storage |
 | [`resource-server`](packages/resource-server) | Verifies access tokens and sends the 401 challenge and resource metadata that LWS prescribes |
 | [`authorization-server`](packages/authorization-server) | The token exchange and metadata of the LWS OAuth Profile |
 | [`identity-bridge`](packages/identity-bridge) | Gives users of any OpenID provider an agent URI and LWS credentials |
@@ -40,7 +41,7 @@ Every service is a function from a Fetch API `Request` to a `Response`. Adapters
 | [`gateway`](packages/gateway) | Combines the authorization server and access endpoints with a durable store. The deployments run this |
 | [`common`](packages/common) | Signing with local or cloud keys, key caching, safe fetching, adapters |
 
-The packages are not on npm yet. For a server that implements LWS itself, see [LinkedWebStorage](https://github.com/jeswr/LinkedWebStorage), a plugin for Community Solid Server.
+The packages are not on npm yet. For LWS on Community Solid Server, see the [LinkedWebStorage](https://github.com/jeswr/LinkedWebStorage) plugin.
 
 ## Development
 
@@ -58,19 +59,19 @@ npm run test:live   # also needs Docker and Terraform
 | Part | Tested against | Not tested |
 | --- | --- | --- |
 | Token exchange, bridge, access endpoints | Unit tests, and complete runs from sign-in to revocation | Other LWS implementations |
+| Storage server | Unit tests, including a stop at every step of a write. The same behaviour on S3 with DynamoDB (moto) and on Azure Blob and Table Storage (Azurite) | Load, other LWS clients |
 | Keycloak realm | Keycloak 26.8 | Browser sign-in, clusters |
 | Cedar policies | The Cedar engine: 5,000 generated decisions agree with the reference evaluator | Amazon Verified Permissions |
 | OPA policy | Open Policy Agent: 2,000 generated decisions agree with the reference evaluator | OPA bundles, several OPA instances |
-| AWS deployment | Applied to the moto emulator, with Cognito users, KMS signing and DynamoDB | A real account, IAM policies, API Gateway |
-| Azure deployment | `terraform validate`, and Table Storage against Azurite | A real subscription, Key Vault, App Service |
+| AWS deployment | Applied to the moto emulator, with Cognito users, KMS signing, DynamoDB and S3 | A real account, IAM policies, API Gateway |
+| Azure deployment | `terraform validate`, and Table and Blob Storage against Azurite | A real subscription, Key Vault, App Service |
 
 ## Planned
 
-1. **Storage adapter for S3 and Azure Blob Storage**: LWS resources and containers on object storage, with audit events for every read and short-lived signed URLs for large files.
-2. **Browser sign-in for the bridge**, so applications from other organisations can use it.
-3. **Conformance tests** that check a running deployment against the drafts.
-4. **Encryption with a key per user**, so that erasing the key erases the data.
-5. **An adapter that presents an existing record API, such as FHIR, as LWS resources.**
+1. **Browser sign-in for the bridge**, so applications from other organisations can use it.
+2. **Conformance tests** that check a running deployment against the drafts.
+3. **Encryption with a key per user**, so that erasing the key erases the data.
+4. **An adapter that presents an existing record API, such as FHIR, as LWS resources.**
 
 ## Licence
 

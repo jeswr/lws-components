@@ -2,11 +2,15 @@ import { createServer } from 'node:http';
 import { TableClient } from '@azure/data-tables';
 import { DefaultAzureCredential } from '@azure/identity';
 import { CryptographyClient, KeyClient } from '@azure/keyvault-keys';
+import { BlobServiceClient } from '@azure/storage-blob';
 import { StoreEnforcement } from '@lws-components/access-grants';
 import type { FetchHandler, Signer } from '@lws-components/common';
 import { toNodeListener } from '@lws-components/common';
+import type { Table } from '@lws-components/gateway';
 import { accessFromEnvironment, identityFromEnvironment, log, required } from '@lws-components/gateway';
+import { storageFromEnvironment } from '@lws-components/storage';
 import { createAzureTable } from './azureTable.js';
+import { createBlobObjectStore } from './blobObjectStore.js';
 import { createKeyVaultSigner } from './keyVaultSigner.js';
 
 const { env } = process;
@@ -30,29 +34,50 @@ async function createSigner(): Promise<Signer> {
   return createKeyVaultSigner(new CryptographyClient(active, credential), active, previous);
 }
 
-const table = createAzureTable(new TableClient(required(env, 'TABLE_URL'), required(env, 'TABLE_NAME'), credential));
-const parts = { env, table, signer: await createSigner() };
+const openTable = (name: string): Table =>
+  createAzureTable(new TableClient(required(env, 'TABLE_URL'), required(env, name), credential));
 
-let handler: FetchHandler;
-if (required(env, 'SERVICE') === 'identity') {
-  handler = identityFromEnvironment(parts);
-} else {
-  const gateway = accessFromEnvironment({
-    ...parts,
-    enforcement: (store): StoreEnforcement => new StoreEnforcement(store),
-    // Azure Table Storage limits the size of a value
-    maxBytes: 24 * 1024,
-  });
-  ({ handler } = gateway);
-  // Safe to run in every instance, because all steps can be repeated
+/** Repeats a task every five minutes. All of these are safe to run in every instance, because their steps can be repeated. */
+function maintain(name: string, task: () => Promise<object>): void {
   setInterval((): void => {
-    gateway.reconcile().then(
-      (result): void => log('reconciled', result),
-      (error: unknown): void => log('reconcile-failed', { reason: String(error) }),
+    task().then(
+      (result): void => log(`${name}-completed`, result),
+      (error: unknown): void => log(`${name}-failed`, { reason: String(error) }),
     );
   }, 5 * 60_000).unref();
 }
 
-const server = createServer(toNodeListener(handler, required(env, 'ORIGIN')));
+async function createHandler(): Promise<FetchHandler> {
+  const table = openTable('TABLE_NAME');
+  switch (required(env, 'SERVICE')) {
+    case 'identity': return identityFromEnvironment({ env, table, signer: await createSigner() });
+    case 'access': {
+      const gateway = accessFromEnvironment({
+        env,
+        table,
+        signer: await createSigner(),
+        enforcement: (store): StoreEnforcement => new StoreEnforcement(store),
+        // Azure Table Storage limits the size of a value
+        maxBytes: 24 * 1024,
+      });
+      maintain('reconcile', gateway.reconcile);
+      return gateway.handler;
+    }
+    case 'storage': {
+      const blobs = new BlobServiceClient(required(env, 'BLOB_URL'), credential);
+      const storage = storageFromEnvironment({
+        env,
+        table,
+        accessTable: openTable('ACCESS_TABLE_NAME'),
+        objects: createBlobObjectStore(blobs.getContainerClient(required(env, 'CONTAINER_NAME'))),
+      });
+      maintain('sweep', async() => storage.sweep());
+      return storage.handler;
+    }
+    default: throw new Error('SERVICE must be identity, access or storage.');
+  }
+}
+
+const server = createServer(toNodeListener(await createHandler(), required(env, 'ORIGIN')));
 server.listen(Number(env.PORT ?? 8080));
 process.on('SIGTERM', (): void => void server.close());

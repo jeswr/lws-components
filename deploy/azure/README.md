@@ -1,18 +1,19 @@
 # Azure
 
-This Terraform module creates the identity bridge, the authorization server and the access endpoints for an existing Microsoft Entra tenant.
+This Terraform module creates the identity bridge, the authorization server, the access endpoints and a storage server for an existing Microsoft Entra tenant.
 
 | Need | Service |
 | --- | --- |
 | Sign-in | Your Entra ID or External ID tenant |
-| Services | Two App Service web apps, one for each origin |
+| Services | Three App Service web apps, one for each origin |
 | Signing keys | Key Vault. The private keys can not be exported |
 | Accounts, storages, requests and grants | Table Storage |
+| Content | A private Blob Storage container, and a table for names, types and links |
 | Enforcement | The table |
-| Access between services | Managed identities. Each app can use only its own table and key |
+| Access between services | Managed identities. Each app can use only its own table and key. The storage server can also read the grants |
 
 > [!WARNING]
-> This has been validated, not deployed. Table Storage was tested with Microsoft's emulator, and Key Vault has none. Try it in a test subscription first.
+> This has been validated, not deployed. Table and Blob Storage were tested with Microsoft's emulator, and Key Vault has none. Try it in a test subscription first.
 
 ## Register your applications
 
@@ -43,9 +44,10 @@ Storages work [as on AWS](../aws/README.md#add-a-storage).
 
 ## Before production
 
-- **Set `identity_origin` to a domain you own**, and add it to the `-identity` app. Agent URIs start with it.
+- **Set `identity_origin` to a domain you own**, and add it to the `-identity` app. Agent URIs start with it. Do the same for `storage_origin` and the `-storage` app, because the URIs of all resources start with it.
 - Use a plan with at least two instances. `B1` is meant for trying it out.
-- Send the logs to Log Analytics, and add alerts for `error`, `refused` and `reconcile-failed` events.
+- Send the logs to Log Analytics, and add alerts for `error`, `refused`, `reconcile-failed` and `sweep-failed` events.
+- Set `max_upload_bytes`. The default is 100 MB. App Service ends requests that take longer than about four minutes.
 - Grants are limited to 24 KB, because of the size limit of Table Storage.
 
 ## Rotate a signing key

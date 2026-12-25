@@ -30,6 +30,25 @@ export function testTable(open: () => Table): void {
     await expect(table.get(partition, 'k')).resolves.toBe(results.indexOf(true));
   });
 
+  it('swaps a value only if it did not change', async() => {
+    const table = open();
+    const partition = randomUUID();
+    const first = { b: 'ü', a: [ 1, { z: null }]};
+    await expect(table.swap(partition, 'k', first, { n: 0 })).resolves.toBe(false);
+    await table.put(partition, 'k', first);
+    const results = await Promise.all(Array.from({ length: 10 }, async(_, n) =>
+      table.swap(partition, 'k', await table.get(partition, 'k'), { n })));
+    expect(results.filter(Boolean).length).toBeGreaterThan(0);
+    const current = await table.get(partition, 'k');
+    await expect(table.swap(partition, 'k', first, undefined)).resolves.toBe(false);
+    await expect(table.get(partition, 'k')).resolves.toEqual(current);
+    const raced = await Promise.all(Array.from({ length: 10 }, async(_, n) => table.swap(partition, 'k', current, { won: n })));
+    expect(raced.filter(Boolean)).toHaveLength(1);
+    await expect(table.get(partition, 'k')).resolves.toEqual({ won: raced.indexOf(true) });
+    await expect(table.swap(partition, 'k', { won: raced.indexOf(true) }, undefined)).resolves.toBe(true);
+    await expect(table.get(partition, 'k')).resolves.toBeUndefined();
+  });
+
   it('lists more values than fit in one page', async() => {
     const table = open();
     const partition = randomUUID();

@@ -87,3 +87,25 @@ variable "deletion_protection" {
   type        = bool
   default     = true
 }
+
+variable "create_storage_server" {
+  description = "Create a storage server on S3. Set this to false if you protect a storage server of your own"
+  type        = bool
+  default     = true
+}
+
+variable "storage_origin" {
+  description = "Origin of the storage server if you put a custom domain in front of it. The URIs of storages and all their resources start with it"
+  type        = string
+  default     = null
+}
+
+variable "recovery_days" {
+  description = "How long deleted content can still be recovered by an operator"
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.recovery_days >= 1 && var.recovery_days <= 35
+    error_message = "Choose 1 to 35 days."
+  }
+}

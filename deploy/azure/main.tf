@@ -16,15 +16,32 @@ data "azurerm_client_config" "current" {}
 
 locals {
   # Every service has its own origin, because LWS and OpenID Connect fix the paths of their metadata
-  origins = {
+  all_origins = {
     identity = coalesce(var.identity_origin, "https://${var.name}-identity.azurewebsites.net")
     access   = coalesce(var.access_origin, "https://${var.name}-access.azurewebsites.net")
+    storage  = coalesce(var.storage_origin, "https://${var.name}-storage.azurewebsites.net")
   }
+  origins = { for name, origin in local.all_origins : name => origin if name != "storage" || var.create_storage_server }
+
+  # The services that sign tokens
+  signers = toset(["identity", "access"])
+
+  signing_settings = { for name in local.signers : name => {
+    KEY_VAULT_URL    = azurerm_key_vault.this.vault_uri
+    SIGNING_KEY_NAME = azurerm_key_vault_key.signing[name].name
+  } }
   settings = {
-    identity = { IDENTITY_PROVIDERS = jsonencode(var.identity_providers) }
-    access = {
+    identity = merge(local.signing_settings["identity"], { IDENTITY_PROVIDERS = jsonencode(var.identity_providers) })
+    access = merge(local.signing_settings["access"], {
       TRUSTED_ISSUERS   = local.origins.identity
       ACCEPT_ANY_ISSUER = tostring(var.accept_any_identity_provider)
+    })
+    storage = {
+      AUTHORIZATION_SERVER = local.origins.access
+      ACCESS_TABLE_NAME    = azurerm_storage_table.this["access"].name
+      BLOB_URL             = azurerm_storage_account.this.primary_blob_endpoint
+      CONTAINER_NAME       = one(azurerm_storage_container.content[*].name)
+      MAX_UPLOAD_BYTES     = tostring(var.max_upload_bytes)
     }
   }
 }
@@ -45,6 +62,20 @@ resource "azurerm_storage_account" "this" {
   min_tls_version                 = "TLS1_2"
   shared_access_key_enabled       = false
   allow_nested_items_to_be_public = false
+
+  # Deleted content can be recovered for some days
+  blob_properties {
+    delete_retention_policy {
+      days = var.recovery_days
+    }
+  }
+}
+
+resource "azurerm_storage_container" "content" {
+  count                 = var.create_storage_server ? 1 : 0
+  name                  = "content"
+  storage_account_id    = azurerm_storage_account.this.id
+  container_access_type = "private"
 }
 
 resource "azurerm_role_assignment" "deployer_table" {
@@ -80,7 +111,7 @@ resource "azurerm_role_assignment" "deployer_keys" {
 }
 
 resource "azurerm_key_vault_key" "signing" {
-  for_each     = local.origins
+  for_each     = local.signers
   name         = "${each.key}-signing"
   key_vault_id = azurerm_key_vault.this.id
   key_type     = "RSA"
@@ -134,8 +165,6 @@ resource "azurerm_linux_web_app" "this" {
     ORIGIN                   = each.value
     TABLE_URL                = azurerm_storage_account.this.primary_table_endpoint
     TABLE_NAME               = azurerm_storage_table.this[each.key].name
-    KEY_VAULT_URL            = azurerm_key_vault.this.vault_uri
-    SIGNING_KEY_NAME         = azurerm_key_vault_key.signing[each.key].name
     WEBSITE_RUN_FROM_PACKAGE = "1"
     # Changes with the code, so a new bundle is deployed
     BUNDLE_HASH = data.archive_file.bundle.output_sha256
@@ -163,10 +192,26 @@ resource "azurerm_role_assignment" "table" {
 }
 
 resource "azurerm_role_assignment" "key" {
-  for_each             = local.origins
+  for_each             = local.signers
   scope                = azurerm_key_vault_key.signing[each.key].resource_versionless_id
   role_definition_name = "Key Vault Crypto User"
   principal_id         = azurerm_linux_web_app.this[each.key].identity[0].principal_id
+}
+
+# The storage server can also read the storages and grants, and use its container
+
+resource "azurerm_role_assignment" "grants" {
+  count                = var.create_storage_server ? 1 : 0
+  scope                = azurerm_storage_table.this["access"].resource_manager_id
+  role_definition_name = "Storage Table Data Reader"
+  principal_id         = azurerm_linux_web_app.this["storage"].identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "content" {
+  count                = var.create_storage_server ? 1 : 0
+  scope                = azurerm_storage_container.content[0].id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_linux_web_app.this["storage"].identity[0].principal_id
 }
 
 resource "azurerm_storage_table_entity" "storage" {

@@ -19,3 +19,8 @@ output "access_grant_endpoint" {
 output "table_url" {
   value = azurerm_storage_account.this.primary_table_endpoint
 }
+
+output "storage_origin" {
+  description = "The URIs of storages must start with this"
+  value       = var.create_storage_server ? local.origins.storage : null
+}

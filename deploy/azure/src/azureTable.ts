@@ -34,6 +34,24 @@ export function createAzureTable(client: TableClient): Table {
         throw error;
       }
     },
+    swap: async(partition, key, previous, next): Promise<boolean> => {
+      try {
+        const { value, etag } = await client.getEntity<{ value: string }>(encode(partition), encode(key));
+        if (value !== JSON.stringify(previous)) {
+          return false;
+        }
+        // The entity tag makes sure that this is still the value that was compared
+        await (next === undefined ?
+          client.deleteEntity(encode(partition), encode(key), { etag }) :
+          client.updateEntity(entity(partition, key, next), 'Replace', { etag }));
+        return true;
+      } catch (error: unknown) {
+        if (has(error, 404) || has(error, 412)) {
+          return false;
+        }
+        throw error;
+      }
+    },
     get: async(partition, key): Promise<unknown> => {
       try {
         const { value } = await client.getEntity<{ value: string }>(encode(partition), encode(key));
