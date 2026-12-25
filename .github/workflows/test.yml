@@ -28,6 +28,7 @@ jobs:
         with:
           terraform_wrapper: false
       - run: npm ci
+      - run: npm run build
       - run: npm run bundle -w deploy/aws -w deploy/azure
       - run: npm run test:live
       - run: terraform -chdir=deploy/azure init && terraform -chdir=deploy/azure validate
