@@ -174,12 +174,6 @@ function permission(value: unknown, isGrant: boolean, path: string): Permission 
   });
   const targets = list(entry.target, `${path}.target`)
     .map((item, i): Target => target(item, `${path}.target[${i}]`));
-  if (actions.includes('create') &&
-    targets.some((item): boolean => item.kind === 'collection' && item.refinements.length > 0)) {
-    // The profile requires both the container and the new resource to satisfy the refinements.
-    // Read literally, "create playlists in music/" would never apply, so it is refused instead of guessed at.
-    throw new AccessDocumentError(`${path}.target`, 'refinements are not supported together with create');
-  }
   return {
     ...isGrant || entry.assigner !== undefined ? { assigner: uri(entry.assigner, `${path}.assigner`) } : {},
     assignee: uri(entry.assignee, `${path}.assignee`),

@@ -48,9 +48,6 @@ describe('parseAccess', () => {
     [ 'no assigner', { assigner: undefined }],
     [ 'a target in another storage', { target: 'https://elsewhere.example/x' }],
     [ 'a policy injection', { assignee: 'https://a.example/" || true || "' }],
-    [ 'create with refinements', { action: 'create', target: {
-      type: 'AssetCollection', source: 'https://storage.example/root/', refinement: { leftOperand: 'format', operator: 'eq', rightOperand: 'a/b' },
-    }}],
     [ 'another context', {}, { '@context': [ 'https://www.w3.org/ns/lws/v1', 'https://www.w3.org/ns/lws/odrl/v1', { read: 'x:y' } ]}],
     [ 'both types', {}, { type: [ 'AccessGrant', 'AccessRequest' ]}],
     [ 'a prohibition', {}, { access: [{ ...(grantDocument().access as object[])[0], prohibition: [{}]}]}],
@@ -78,6 +75,18 @@ describe('permits', () => {
   it('uses the containment that the server reports, not the URL', () => {
     const target = { type: 'AssetCollection', source: 'https://storage.example/root/notes/' };
     expect(allows({ target }, { containers: [ 'https://storage.example/root/' ]})).toBe(false);
+  });
+
+  it('checks the refinements of a create permission against the new resource', () => {
+    const container = 'https://storage.example/root/music/';
+    const target = {
+      type: 'AssetCollection', source: container,
+      refinement: { leftOperand: 'type', operator: 'eq', rightOperand: { id: 'https://type.example/Playlist' }},
+    };
+    const create = (types: string[]): boolean =>
+      allows({ action: 'create', target }, { action: 'create', resource: container, containers: [], types });
+    expect(create([ 'https://www.w3.org/ns/lws#DataResource', 'https://type.example/Playlist' ])).toBe(true);
+    expect(create([ 'https://www.w3.org/ns/lws#DataResource' ])).toBe(false);
   });
 
   it('denies when a constrained value is not stated, also for negative operators', () => {

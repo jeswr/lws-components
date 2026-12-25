@@ -15,7 +15,7 @@ export type Constraint =
   | { operand: 'client' | 'purpose'; operator: SetOperator; values: string[] }
   | { operand: 'dateTime'; operator: TimeOperator; epochMs: number };
 
-/** Conditions on a member of a collection. */
+/** Conditions on a member of a collection. For `create`, the new resource has to meet them. */
 export interface Refinement { operand: 'type' | 'format'; operator: SetOperator | 'isAllOf'; values: string[] }
 
 export type Target =
@@ -54,9 +54,9 @@ export interface AccessQuery {
   resource: string;
   /** All containers of the resource, direct and indirect. LWS containment does not follow from the URL. */
   containers: readonly string[];
-  /** Types from the `rel="type"` links of the resource. */
+  /** Types from the `rel="type"` links of the resource, or for `create` those of the new resource. */
   types: readonly string[];
-  /** Media type of the resource, without parameters. */
+  /** Media type of the resource, or for `create` that of the new resource, without parameters. */
   format?: string;
   /** Milliseconds since the epoch. */
   now: number;

@@ -41,6 +41,5 @@ All of them are tested against the same reference evaluator.
 ## Know the limits
 
 - **Purpose is a promise.** A server can check the purpose that an application states, not what it does with the data afterwards. The drafts also do not say how an application states a purpose for a request, so you have to define that for your deployment.
-- **A `create` permission limited by type or format never applies.** The draft evaluates the limit against the container, not the new resource. The reader refuses such permissions, so that owners do not expect something that does not work.
 - **Access tokens last up to five minutes**, but grants are checked on every request, so revocation does not wait for them.
 - **Large deployments:** `GET /grants/` reads the grants of every storage in the deployment. Restrict or replace it if you have many thousands.
