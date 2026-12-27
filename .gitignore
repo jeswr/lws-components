@@ -4,6 +4,7 @@ dist
 .env
 .terraform
 bundle/
+conformance/runs/
 .terraform/
 *.tfstate*
 *.tfvars

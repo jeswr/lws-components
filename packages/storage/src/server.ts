@@ -200,11 +200,10 @@ export function createStorageServer(options: StorageServerOptions): StorageServe
     throw knows ? new HttpError(404, 'There is no such resource.') : denied(context);
   }
 
-  /** Checks conditional headers (RFC 9110). Pass undefined for something that can not be compared. */
-  function precondition({ request }: Context, etag: string): void {
-    const match = request.headers.get('if-match');
+  /** Checks conditional headers (RFC 9110). Pass the date only if the resource is sent with a Last-Modified header. */
+  function precondition({ request }: Context, etag: string, modified?: string): void {
     const none = request.headers.get('if-none-match');
-    if ((match !== null && !lists(match, etag, true)) || (none !== null && lists(none, etag, false))) {
+    if (hasChanged(request, etag, modified) || (none !== null && lists(none, etag, false))) {
       throw new HttpError(412, 'The resource has changed, or does not meet the condition.');
     }
   }
@@ -304,15 +303,15 @@ export function createStorageServer(options: StorageServerOptions): StorageServe
     context: Context,
     content: Content,
     headers: Record<string, string>,
+    modified?: string,
   ): Promise<Response | undefined> {
     const { request } = context;
     const etag = tag(content.version);
     const common = { ...headers, etag, 'accept-ranges': 'bytes', 'content-type': content.contentType };
-    const match = request.headers.get('if-match');
-    if (match !== null && !lists(match, etag, true)) {
+    if (hasChanged(request, etag, modified)) {
       throw new HttpError(412, 'The resource has changed.');
     }
-    if (isNotModified(request, etag)) {
+    if (isNotModified(request, etag, modified)) {
       return new Response(null, { status: 304, headers: { ...headers, etag }});
     }
     if (request.method === 'HEAD') {
@@ -366,7 +365,7 @@ export function createStorageServer(options: StorageServerOptions): StorageServe
           'link': linkHeader(context, resource),
           'last-modified': new Date(record.modified).toUTCString(),
           ...isJson(content.contentType) ? { 'accept-patch': JSON_PATCH } : {},
-        });
+        }, aspect === 'root' ? record.modified : undefined);
       if (response) {
         return response;
       }
@@ -470,7 +469,7 @@ export function createStorageServer(options: StorageServerOptions): StorageServe
         await demand(context, ...modifications(context, resource, {
           contentType: aspect === 'root' && !isPatch ? contentType : undefined,
         }));
-        precondition(context, tag(old?.version ?? record.id));
+        precondition(context, tag(old?.version ?? record.id), aspect === 'root' ? record.modified : undefined);
         if (isPatch) {
           if (contentType !== JSON_PATCH || aspect === 'description' || !isJson(old!.contentType)) {
             const isTarget = aspect === 'root' && isJson(old!.contentType);
@@ -555,7 +554,7 @@ export function createStorageServer(options: StorageServerOptions): StorageServe
         throw new HttpError(403, 'Only a controller of the storage can delete a container with its content.');
       }
       if (record.kind === 'data') {
-        precondition(context, tag(record.content.version));
+        precondition(context, tag(record.content.version), record.modified);
       } else if (request.headers.has('if-match') || request.headers.has('if-none-match')) {
         const head = await readContainer({ ...context, request: new Request(request.url, { headers: {}}) }, resource as Resource<ContainerRecord>);
         precondition(context, head.headers.get('etag')!);
@@ -654,7 +653,7 @@ function finish(response: Response): Response {
   headers.set('access-control-allow-methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
   headers.set(
     'access-control-allow-headers',
-    'accept, authorization, content-type, depth, if-match, if-none-match, if-range, link, prefer, range, slug',
+    'accept, authorization, content-type, depth, if-match, if-modified-since, if-none-match, if-range, if-unmodified-since, link, prefer, range, slug',
   );
   headers.set(
     'access-control-expose-headers',
@@ -717,9 +716,26 @@ function lists(header: string, etag: string, strong: boolean): boolean {
     (strong ? entry.trim() : entry.trim().replace(/^W\//u, '')) === etag);
 }
 
-function isNotModified(request: Request, etag: string): boolean {
-  const none = request.headers.get('if-none-match');
-  return none !== null && lists(none, etag, false);
+/**
+ * Whether a resource changed after the date in a header. Dates in HTTP have no fractions of a second, so a change
+ * in the same second is not seen. Returns undefined without a date to compare.
+ */
+function changedAfter(header: string | null, modified: string | undefined): boolean | undefined {
+  // The oldest of the three date formats does not name its time zone, which is always GMT
+  const date = header === null ? Number.NaN : Date.parse(header.endsWith('GMT') ? header : `${header} GMT`);
+  return modified === undefined || Number.isNaN(date) ? undefined : Math.floor(Date.parse(modified) / 1000) * 1000 > date;
+}
+
+/** Whether If-Match or If-Unmodified-Since stops a request. A date only counts if there is no entity tag. */
+function hasChanged({ headers }: Request, etag: string, modified?: string): boolean {
+  const match = headers.get('if-match');
+  return match === null ? changedAfter(headers.get('if-unmodified-since'), modified) === true : !lists(match, etag, true);
+}
+
+/** Whether the client already has the current state, by If-None-Match or If-Modified-Since. */
+function isNotModified({ headers }: Request, etag: string, modified?: string): boolean {
+  const none = headers.get('if-none-match');
+  return none === null ? changedAfter(headers.get('if-modified-since'), modified) === false : lists(none, etag, false);
 }
 
 function document(request: Request, body: string, etag: string, headers: Record<string, string>): Response {

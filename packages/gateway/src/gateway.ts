@@ -98,6 +98,6 @@ function withCors(response: Response): Response {
   response.headers.set('access-control-allow-origin', '*');
   response.headers.set('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS');
   response.headers.set('access-control-allow-headers', 'authorization, content-type');
-  response.headers.set('access-control-expose-headers', 'location, www-authenticate');
+  response.headers.set('access-control-expose-headers', 'link, location, www-authenticate');
   return response;
 }
