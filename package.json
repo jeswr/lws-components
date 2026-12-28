@@ -14,7 +14,8 @@
   "scripts": {
     "build": "tsc -b",
     "test": "npm run build && vitest run",
-    "test:live": "npm run build && LIVE=1 vitest run live"
+    "test:live": "npm run build && LIVE=1 vitest run live",
+    "test:conformance": "npm run build && node conformance/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^22",

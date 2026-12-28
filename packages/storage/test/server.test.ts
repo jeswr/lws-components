@@ -91,6 +91,30 @@ describe('the protocol', () => {
     await expect(get({ 'range': 'bytes=1-1', 'if-range': '"other"' })).resolves.toEqual([ 200, null, '0123456789' ]);
   });
 
+  it('supports conditions on dates, unless there is an entity tag', async() => {
+    const url = await s.make(ROOT, 'dated.txt', 'x');
+    const current = await s.call(url, { as: OWNER });
+    const modified = current.headers.get('last-modified')!;
+    const etag = current.headers.get('etag')!;
+    const past = 'Sat, 01 Jan 2000 00:00:00 GMT';
+    const status = async(headers: Record<string, string>, method = 'GET'): Promise<number> => (await s.call(url, {
+      as: OWNER, method, headers: { ...method === 'PUT' ? { 'content-type': 'text/plain' } : {}, ...headers },
+      ...method === 'PUT' ? { body: 'y' } : {},
+    })).status;
+    expect(await status({ 'if-modified-since': modified })).toBe(304);
+    expect(await status({ 'if-modified-since': past })).toBe(200);
+    expect(await status({ 'if-modified-since': 'yesterday' })).toBe(200);
+    expect(await status({ 'if-modified-since': modified, 'if-none-match': '"other"' })).toBe(200);
+    expect(await status({ 'if-unmodified-since': modified })).toBe(200);
+    expect(await status({ 'if-unmodified-since': past })).toBe(412);
+    expect(await status({ 'if-unmodified-since': 'Sat Jan  1 00:00:00 2000' })).toBe(412);
+    expect(await status({ 'if-unmodified-since': past, 'if-match': etag })).toBe(200);
+    expect(await status({ 'if-unmodified-since': past }, 'DELETE')).toBe(412);
+    expect(await status({ 'if-unmodified-since': past }, 'PUT')).toBe(412);
+    await expect((await s.call(url, { as: OWNER })).text()).resolves.toBe('x');
+    expect(await status({ 'if-unmodified-since': modified }, 'PUT')).toBe(204);
+  });
+
   it('pages through large containers', async() => {
     const paged = await setUp({ options: { pageSize: 2 }});
     for (const name of [ 'e', 'a', 'c', 'b', 'd' ]) {
@@ -304,7 +328,9 @@ describe('access', () => {
     for (const answer of answers) {
       expect(answer.status).toBe(401);
       expect(answer.headers.get('www-authenticate')).toContain(`realm="${STORAGE}"`);
-      await expect(answer.text()).resolves.toBe('');
+      expect(answer.headers.get('content-type')).toBe('application/problem+json');
+      await expect(answer.json()).resolves
+        .toEqual({ type: 'about:blank', title: 'Unauthorized', status: 401, detail: 'Credentials are required.' });
     }
     const metadata = await s.call('https://storage.example/.well-known/oauth-protected-resource/alice/root/x');
     await expect(metadata.json()).resolves.toMatchObject({ authorization_servers: [ 'https://access.example' ]});

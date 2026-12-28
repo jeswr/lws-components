@@ -107,9 +107,14 @@ export class LwsResourceServer {
     const url = new URL(resource);
     const metadata = `${url.origin}${METADATA_PATH}${url.pathname === '/' ? '' : url.pathname}${url.search}`;
     const parameters = [ `realm="${realm}"`, `resource_metadata="${metadata}"`, ...error ? [ `error="${error}"` ] : [] ];
-    return new Response(null, {
+    const detail = error ? 'The access token is not valid for this resource.' : 'Credentials are required.';
+    return json({ type: 'about:blank', title: 'Unauthorized', status: 401, detail }, {
       status: 401,
-      headers: { 'www-authenticate': `Bearer ${parameters.join(', ')}`, 'cache-control': 'no-store' },
+      headers: {
+        'content-type': 'application/problem+json',
+        'www-authenticate': `Bearer ${parameters.join(', ')}`,
+        'cache-control': 'no-store',
+      },
     });
   }
 

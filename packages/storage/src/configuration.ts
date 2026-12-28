@@ -20,11 +20,13 @@ export interface StorageParts {
   /** Limits of the platform. `MAX_UPLOAD_BYTES` replaces the first one. */
   maxBytes?: number;
   redirectAbove?: number;
+  /** Members on one page of a container listing. */
+  pageSize?: number;
 }
 
 /** A storage server next to a deployed gateway, configured with `AUTHORIZATION_SERVER` and optionally `MAX_UPLOAD_BYTES`. */
 export function storageFromEnvironment(parts: StorageParts): StorageServer {
-  const { env, accessTable, table, objects, fetchJson, redirectAbove } = parts;
+  const { env, accessTable, table, objects, fetchJson, redirectAbove, pageSize } = parts;
   const directory = createStorageDirectory(accessTable);
   const store = createAccessStore(accessTable, directory);
   const authorizationServer = required(env, 'AUTHORIZATION_SERVER');
@@ -42,6 +44,7 @@ export function storageFromEnvironment(parts: StorageParts): StorageServer {
     fetchJson,
     maxBytes,
     redirectAbove,
+    pageSize,
     audit: (decision): void => log('access', decision),
     onError: (error): void => log('error', { reason: error instanceof Error ? error.message : 'unknown' }),
   });

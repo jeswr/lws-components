@@ -52,6 +52,7 @@ npm install
 npm test            # no other software needed
 npm run bundle -w deploy/aws -w deploy/azure
 npm run test:live   # also needs Docker and Terraform
+npm run test:conformance   # needs Touchstone, see conformance/README.md
 ```
 
 ## What has been tested
@@ -60,6 +61,7 @@ npm run test:live   # also needs Docker and Terraform
 | --- | --- | --- |
 | Token exchange, bridge, access endpoints | Unit tests, and complete runs from sign-in to revocation | Other LWS implementations |
 | Storage server | Unit tests, including a stop at every step of a write. The same behaviour on S3 with DynamoDB (moto) and on Azure Blob and Table Storage (Azurite) | Load, other LWS clients |
+| Access service and storage server | The [Touchstone](conformance) conformance tests: every required test that applies passes | Optional parts of LWS that they do not offer |
 | Keycloak realm | Keycloak 26.8 | Browser sign-in, clusters |
 | Cedar policies | The Cedar engine: 5,000 generated decisions agree with the reference evaluator | Amazon Verified Permissions |
 | OPA policy | Open Policy Agent: 2,000 generated decisions agree with the reference evaluator | OPA bundles, several OPA instances |
@@ -69,9 +71,8 @@ npm run test:live   # also needs Docker and Terraform
 ## Planned
 
 1. **Browser sign-in for the bridge**, so applications from other organisations can use it.
-2. **Conformance tests** that check a running deployment against the drafts.
-3. **Encryption with a key per user**, so that erasing the key erases the data.
-4. **An adapter that presents an existing record API, such as FHIR, as LWS resources.**
+2. **Encryption with a key per user**, so that erasing the key erases the data.
+3. **An adapter that presents an existing record API, such as FHIR, as LWS resources.**
 
 ## Licence
 

@@ -60,7 +60,9 @@ describe('the access service', () => {
     const requested = await call('POST', REQUESTS, AGENT, accessRequest());
     expect(requested.status).toBe(201);
     expect(requested.headers.get('location')).toMatch(/^https:\/\/access\.example\/request\/[\w-]+$/u);
-    await expect((await call('GET', REQUESTS, OWNER)).json()).resolves.toMatchObject({ type: 'Container', totalItems: 1 });
+    const listing = await call('GET', REQUESTS, OWNER);
+    expect(listing.headers.get('link')).toBe('<https://www.w3.org/ns/lws#Container>; rel="type"');
+    await expect(listing.json()).resolves.toMatchObject({ type: 'Container', totalItems: 1 });
 
     const granted = await call('POST', GRANTS, OWNER, grantDocument());
     expect(granted.status).toBe(201);

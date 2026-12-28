@@ -175,7 +175,11 @@ export function createAccessService(options: AccessServiceOptions): FetchHandler
       }
     }
     const container = { '@context': LWS_CONTEXT, id: base, type: 'Container', totalItems: items.length, items };
-    return json(container, { headers: { 'content-type': MEDIA_TYPE, 'cache-control': 'no-store' }});
+    return json(container, { headers: {
+      'content-type': MEDIA_TYPE,
+      'cache-control': 'no-store',
+      'link': '<https://www.w3.org/ns/lws#Container>; rel="type"',
+    }});
   }
 
   async function remove(caller: Caller, record: AccessRecord): Promise<Response> {
